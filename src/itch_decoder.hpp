@@ -281,11 +281,14 @@ namespace itch {
 
     }
 
-    // Read a stream of [2-byte big-endian length][message bytes] blocks (refer to line 192) until EOF.
-    inline std::vector<DecodedMessage> decode_all(std::istream& in) {
+    // Read a stream of [2-byte big-endian length][message bytes] blocks until EOF, calling
+    // on_message(const DecodedMessage&) for each as soon as it is decoded. Only the current
+    // message is held in memory. A truncated block is reported as one error_truncated message.
+    template <typename OnMessage>
+    inline void decode_each(std::istream& in, OnMessage&& on_message) {
 
-        std::vector<DecodedMessage> out;
         uint64_t seq = 0;
+        std::vector<uint8_t> body; // reused across messages; grows to the largest block once.
 
         while (true) {
 
@@ -294,42 +297,45 @@ namespace itch {
             auto bytes_read = in.gcount();
 
             if (bytes_read == 0) {
-                break; // clean EOF between blocks
+                return; // clean EOF between blocks
             }
 
             if (bytes_read != 2) {
                 DecodedMessage m;
                 m.seq_num = seq;
                 m.error_truncated = true;
-                out.push_back(m);
-                break;
+                on_message(m);
+                return;
             }
 
             uint16_t len = (static_cast<uint16_t>(len_prefix[0]) << 8) | len_prefix[1];
-            std::vector<uint8_t> body(len); // vectory "body" with "len" elements.
+            body.resize(len);
 
             if (len > 0) {
-                // read n bytes from in (file or stdin) and write into dest (buffer).
+                // read len bytes from in (file or stdin) into body.
                 in.read( reinterpret_cast<char*>(body.data()) , len );
             }
 
             if ( static_cast<uint16_t>( in.gcount() ) != len ) {
-
                 DecodedMessage m;
                 m.seq_num = seq;
                 m.error_truncated = true;
-                out.push_back(m);
-                break;
-
+                on_message(m);
+                return;
             }
 
-            // body.data() = where the raw bytes live
-            // body.size() = how many there are
-            // seq         = which message number is this
-            out.push_back( decode_one( body.data(), body.size(), seq ) );
+            on_message( decode_one( body.data(), len, seq ) );
             ++seq;
         }
 
+    }
+
+    // decode_each() into a vector. Convenient for tests; at 600 bytes per DecodedMessage,
+    // a 6.8M-message day costs ~4 GB and ~9 s, so the tools stream with decode_each() instead.
+    inline std::vector<DecodedMessage> decode_all(std::istream& in) {
+
+        std::vector<DecodedMessage> out;
+        decode_each(in, [&out](const DecodedMessage& m) { out.push_back(m); });
         return out;
 
     }

@@ -1,6 +1,5 @@
 #include <fstream>
 #include <iostream>
-#include <vector>
 #include "order_book.hpp"
 #include "itch_decoder.hpp"
 
@@ -22,7 +21,16 @@ namespace {
 
 int main(int argc, char* argv[]) {
 
-    std::vector<itch::DecodedMessage> messages;
+    book::OrderBook order_book{};
+
+    auto callback = [&](const book::BookUpdate& incoming_book_update) {
+        print(incoming_book_update);
+    };
+
+    order_book.set_callback(callback);
+
+    // decode each message and apply it immediately; nothing is buffered.
+    auto apply = [&](const itch::DecodedMessage& message) { order_book.apply(message); };
 
     if (argc > 1) {
 
@@ -33,27 +41,15 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
-        messages = itch::decode_all(f);
+        itch::decode_each(f, apply);
 
     }
 
     else { // if no file argument is given.
 
-        messages = itch::decode_all(std::cin);
+        itch::decode_each(std::cin, apply);
 
     }
-
-    book::OrderBook order_book{};
-
-    auto callback = [&](const book::BookUpdate& incoming_book_update) {
-        print(incoming_book_update);
-    };
-
-    order_book.set_callback(callback);
-
-    for (size_t i = 0; i < messages.size(); i++) {
-        order_book.apply(messages[i]);
-    } // apply each message to the order book
 
     // print statistics.
     const book::Stats stats = order_book.report_stats();

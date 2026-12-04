@@ -73,8 +73,6 @@ namespace {
 
 int main(int argc, char** argv) {
 
-    std::vector<itch::DecodedMessage> messages;
-
     if (argc > 1) {
 
         std::ifstream f(argv[1], std::ios::binary);
@@ -84,16 +82,12 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        messages = itch::decode_all(f);
+        itch::decode_each(f, print_message);
 
     }
     
     else {
-        messages = itch::decode_all(std::cin);
-    }
-
-    for (size_t i = 0; i < messages.size(); ++i) {
-        print_message(messages[i]);
+        itch::decode_each(std::cin, print_message);
     }
 
     return 0;
