@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <array>
 
 namespace book {
@@ -75,53 +76,42 @@ namespace book {
 
             UpdateResult decrement(uint32_t price, uint32_t shares) {
 
-                int lowerbound = 0;
-                int upperbound = count_ - 1;
+                // Half-open binary search over [lo, hi): unsigned, so no index can go negative.
+                size_t lo = 0;
+                size_t hi = count_;
 
-                if (count_ != 0) {
+                while (lo < hi) {
 
-                    while (lowerbound <= upperbound) {
+                    size_t mid = lo + (hi - lo) / 2;
 
-                        int midPoint = lowerbound + (upperbound - lowerbound) / 2;
-                    
-                        if (levels_[midPoint].price == price) { // Target found at midPoint.
+                    if (levels_[mid].price == price) { // Target found at mid.
 
-                            // if shares to subtract is bigger than aggregate shares -> report InvalidDecrement.
-                            if (shares > levels_[midPoint].aggregate_shares) {
-                                return UpdateResult::InvalidDecrement;
-                            }
-
-                            levels_[midPoint].aggregate_shares -= shares;
-
-                            if (levels_[midPoint].aggregate_shares > 0) {
-                                return UpdateResult::Ok;
-                            }
-
-                            else if (levels_[midPoint].aggregate_shares == 0) {
-
-                                // if shares is 0 -> remove this slot from the array.
-                                for (size_t i = midPoint + 1; i <= count_-1; i++)
-                                    levels_[i-1] = levels_[i]; // shift the elements
-
-                                count_--;
-                                return UpdateResult::Ok;
-
-                            }
-
+                        // if shares to subtract is bigger than aggregate shares -> report InvalidDecrement.
+                        if (shares > levels_[mid].aggregate_shares) {
+                            return UpdateResult::InvalidDecrement;
                         }
-                    
-                        else {
 
-                            if (is_better(levels_[midPoint].price, price)) {
-                                lowerbound = midPoint + 1;
-                            }
-                        
-                            else {
-                                upperbound = midPoint - 1;
-                            }
+                        levels_[mid].aggregate_shares -= shares;
+
+                        if (levels_[mid].aggregate_shares == 0) {
+
+                            // remove this level: shift everything after it left by one.
+                            std::copy(levels_.begin() + mid + 1, levels_.begin() + count_, levels_.begin() + mid);
+
+                            count_--;
 
                         }
 
+                        return UpdateResult::Ok;
+
+                    }
+
+                    else if (is_better(levels_[mid].price, price)) {
+                        lo = mid + 1;
+                    }
+
+                    else {
+                        hi = mid;
                     }
 
                 }
