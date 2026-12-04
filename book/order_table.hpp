@@ -36,7 +36,6 @@ namespace book {
 
                     slots_[idx] = {
                         .occupied = true,
-                        .tombstone = false,
                         .order_ref = order_ref,
                         .order = order
                     };
@@ -64,28 +63,48 @@ namespace book {
 
             bool erase(uint64_t order_ref) { // true if found and removed
 
-                size_t idx = probe(order_ref);
+                size_t gap = probe(order_ref);
 
-                if (!slots_[idx].occupied || slots_[idx].order_ref != order_ref) {
+                if (!slots_[gap].occupied || slots_[gap].order_ref != order_ref) {
                     return false;
                 }
 
-                else {
+                // Backward-shift deletion: pull later chain members into the gap,
+                // so no tombstones are left behind to lengthen future probes.
+                size_t j = gap;
 
-                    slots_[idx].occupied  = false;
-                    slots_[idx].tombstone = true;
+                while (true) {
 
-                    count_--;
-                    return true;
+                    j = (j + 1) & (CAPACITY - 1);
+
+                    if (!slots_[j].occupied) {
+                        break; // end of chain
+                    }
+
+                    size_t h = home(slots_[j].order_ref);
+
+                    // slots_[j] must stay if its home lies cyclically in (gap, j]:
+                    // moving it to gap would put it before its home.
+                    bool must_stay = (gap <= j) ? (gap < h && h <= j)
+                                                : (gap < h || h <= j);
+
+                    if (!must_stay) {
+                        slots_[gap] = slots_[j];
+                        gap = j;
+                    }
 
                 }
+
+                slots_[gap] = Slot{};
+
+                count_--;
+                return true;
 
             }
 
         private:
             struct Slot {
                 bool     occupied  = false;
-                bool     tombstone = false;
                 uint64_t order_ref = 0;
                 Order    order{}; // The {} is a default member initializer.
             };
@@ -100,52 +119,27 @@ namespace book {
                 h ^= (h >> 31);
                 return static_cast<size_t>(h);
             }
+
+            static size_t home(uint64_t order_ref) { // the slot a key's probe starts at
+                return hash(order_ref) & (CAPACITY - 1);
+            }
             
             std::vector<Slot> slots_ = std::vector<Slot>(CAPACITY); // heap: 8 MiB would overflow the stack
             size_t count_ = 0;
             
-            size_t probe(uint64_t order_ref) const { // returns the slot index for this key
+            size_t probe(uint64_t order_ref) const { // slot holding order_ref, else the empty slot ending its chain
 
-                bool found_tombstone = false;
-                size_t tombstone_idx = 0;
-                size_t i = hash(order_ref) & (CAPACITY - 1);
+                size_t i = home(order_ref);
 
                 for (size_t steps = 0 ; steps < CAPACITY; steps++, i = ((i + 1) & (CAPACITY - 1)) ) {
 
-                    if (!slots_[i].occupied && !slots_[i].tombstone) {
-
-                        if (found_tombstone) {
-                            return tombstone_idx;
-                        }
-                        else {
-                            return i;
-                        }
-
-                    }
-
-                    else if (slots_[i].occupied && slots_[i].order_ref == order_ref) {
-                        // return this index.
+                    if (!slots_[i].occupied || slots_[i].order_ref == order_ref) {
                         return i;
-                    }
-
-                    else if (slots_[i].occupied && slots_[i].order_ref != order_ref) {
-                        continue;
-                    }
-
-                    else if (slots_[i].tombstone) {
-                        // remember this as a candidate slot for insertion.
-
-                        if (!found_tombstone) {
-                            tombstone_idx = i;
-                            found_tombstone = true;
-                        }
-                        
-                        continue;
                     }
 
                 }
 
-                return 0; // unreachable given insert()'s 90% cap
+                return 0; // unreachable: insert()'s 90% cap always leaves an empty slot
             }
 
     };
