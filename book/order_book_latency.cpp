@@ -15,50 +15,72 @@ std::chrono::nanoseconds percentile_value (const std::vector<std::chrono::nanose
 
 }
 
+// Two passes over the file, each with a fresh book:
+//   1. end to end: decode_each() + apply() with no per-message timers -> throughput.
+//   2. apply() alone, timed per message -> latency percentiles.
 int main(int argc, char* argv[]) {
 
-    std::vector<itch::DecodedMessage> messages;
+    if (argc != 2) {
+        std::cerr << "usage: order_book_latency <stream.bin>\n"; // reads the file twice, so no stdin.
+        return 1;
+    }
 
-    if (argc > 1) {
+    using clock = std::chrono::steady_clock;
 
+    // Pass 1: end to end.
+    {
         std::ifstream f(argv[1], std::ios::binary);
-        
+
         if (!f) {
             std::cerr << "order_book_latency: cannot open " << argv[1] << "\n";
             return 1;
         }
 
-        messages = itch::decode_all(f);
+        book::OrderBook order_book{};
+        size_t message_count = 0;
 
+        auto start = clock::now();
+
+        itch::decode_each(f, [&](const itch::DecodedMessage& message) {
+            order_book.apply(message);
+            message_count++;
+        });
+
+        double seconds = std::chrono::duration<double>(clock::now() - start).count();
+
+        std::cout << "end to end:   " << message_count << " messages in " << seconds << " s ("
+                  << (seconds > 0 ? message_count / seconds / 1e6 : 0) << "M msg/s, decode + apply)\n";
     }
 
-    else {
-        messages = itch::decode_all(std::cin);
-    }
+    // Pass 2: apply() latency.
+    std::ifstream f(argv[1], std::ios::binary);
 
     book::OrderBook order_book{};
 
-    std::chrono::steady_clock clock;
-    std::chrono::_V2::steady_clock::time_point start_time;
+    clock::time_point start_time;
+    clock::time_point end_time;
+    bool fired = false;
 
     std::vector<std::chrono::nanoseconds> nanosecond_durations;
-    nanosecond_durations.reserve(messages.size()); // at most one sample per message; no regrowth inside the timed window
 
-    auto callback = [&](const book::BookUpdate&) {
+    // The callback only reads the clock; the sample is stored after apply() returns,
+    // so vector growth never lands inside a timed interval.
+    order_book.set_callback([&](const book::BookUpdate&) {
+        end_time = clock::now();
+        fired = true;
+    });
 
-        auto end_time = clock.now();
-        auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(end_time - start_time);
-        nanosecond_durations.push_back(duration);
+    itch::decode_each(f, [&](const itch::DecodedMessage& message) {
 
-    };
+        fired = false;
+        start_time = clock::now();
+        order_book.apply(message);
 
-    order_book.set_callback(callback);
+        if (fired) {
+            nanosecond_durations.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(end_time - start_time));
+        }
 
-    // apply each message to the order book.
-    for (size_t i = 0; i < messages.size(); i++) {
-        start_time = clock.now();
-        order_book.apply(messages[i]);
-    }
+    });
 
     // sort nanosecond_durations
     std::sort(nanosecond_durations.begin(), nanosecond_durations.end());
