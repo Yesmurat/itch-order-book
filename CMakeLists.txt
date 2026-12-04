@@ -6,8 +6,13 @@ cmake_minimum_required(VERSION 3.16)
 # Declare the project name and that it uses C++ language (CXX).
 project(itch_order_book CXX)
 
-# Optimize with -O2 flag. Enable warnings.
-add_compile_options(-O2 -Wall -Wextra)
+# Default to an optimized build. Tests use CHECK(), which stays active under NDEBUG.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# Enable warnings.
+add_compile_options(-Wall -Wextra)
 
 # Set the target C++ standard to C++17.
 set(CMAKE_CXX_STANDARD 17)

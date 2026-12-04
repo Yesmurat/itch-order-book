@@ -1,6 +1,6 @@
 #include "order_book.hpp"
 #include "itch_decoder.hpp"
-#include <cassert>
+#include "check.hpp"
 
 void test_add_order_creates_level () {
 
@@ -29,12 +29,12 @@ void test_add_order_creates_level () {
 
     new_book.apply(message);
 
-    assert(got_update == true);
-    assert(captured.symbol_index == 0);
-    assert(captured.seq_num == 0);
-    assert(captured.is_buy == true);
-    assert(captured.best_shares == 100);
-    assert(captured.best_price == 15);
+    CHECK(got_update == true);
+    CHECK(captured.symbol_index == 0);
+    CHECK(captured.seq_num == 0);
+    CHECK(captured.is_buy == true);
+    CHECK(captured.best_shares == 100);
+    CHECK(captured.best_price == 15);
 
 }
 
@@ -75,11 +75,11 @@ void test_add_then_cancel_partial() {
 
     new_book.apply(message_Cancel);
 
-    assert(got_update == true);
-    assert(captured.symbol_index == 0);
-    assert(captured.is_buy == true);
-    assert(captured.best_price == message_Add.field_int[4]);
-    assert( captured.best_shares == (message_Add.field_int[2] - message_Cancel.field_int[1]) );
+    CHECK(got_update == true);
+    CHECK(captured.symbol_index == 0);
+    CHECK(captured.is_buy == true);
+    CHECK(captured.best_price == message_Add.field_int[4]);
+    CHECK( captured.best_shares == (message_Add.field_int[2] - message_Cancel.field_int[1]) );
 
 }
 
@@ -118,9 +118,9 @@ void test_add_then_delete() {
 
     new_book.apply(message_Delete);
 
-    assert(got_update == true);
-    assert(captured.best_price == 0);
-    assert(captured.best_shares == 0);
+    CHECK(got_update == true);
+    CHECK(captured.best_price == 0);
+    CHECK(captured.best_shares == 0);
 
 }
 
@@ -164,11 +164,11 @@ void test_add_buy_order_then_replace() {
 
     new_book.apply(message_Replace);
 
-    assert(got_update == true);
-    assert(captured.symbol_index == captured_after_Add.symbol_index);
-    assert(captured.is_buy == captured_after_Add.is_buy);
-    assert(captured.best_shares == message_Replace.field_int[2]);
-    assert(captured.best_price == message_Replace.field_int[3]);
+    CHECK(got_update == true);
+    CHECK(captured.symbol_index == captured_after_Add.symbol_index);
+    CHECK(captured.is_buy == captured_after_Add.is_buy);
+    CHECK(captured.best_shares == message_Replace.field_int[2]);
+    CHECK(captured.best_price == message_Replace.field_int[3]);
 
 }
 
@@ -209,12 +209,12 @@ void test_add_sell_order_then_replace() {
 
     new_book.apply(message_Replace);
 
-    assert(got_update == true);
-    assert(captured.is_buy == false);
-    assert(captured.symbol_index == captured_after_Add.symbol_index);
-    assert(captured.is_buy == captured_after_Add.is_buy);
-    assert(captured.best_price == message_Replace.field_int[3]);
-    assert(captured.best_shares == message_Replace.field_int[2]);
+    CHECK(got_update == true);
+    CHECK(captured.is_buy == false);
+    CHECK(captured.symbol_index == captured_after_Add.symbol_index);
+    CHECK(captured.is_buy == captured_after_Add.is_buy);
+    CHECK(captured.best_price == message_Replace.field_int[3]);
+    CHECK(captured.best_shares == message_Replace.field_int[2]);
 
     got_update = false;
 
@@ -227,10 +227,10 @@ void test_add_sell_order_then_replace() {
     message_Add1.field_int[4] = 15;  // for $15.
 
     new_book.apply(message_Add1);
-    assert(got_update == true);
-    assert(captured.is_buy == true);
-    assert(captured.best_shares == message_Add1.field_int[2]);
-    assert(captured.best_price == message_Add1.field_int[4]);
+    CHECK(got_update == true);
+    CHECK(captured.is_buy == true);
+    CHECK(captured.best_shares == message_Add1.field_int[2]);
+    CHECK(captured.best_price == message_Add1.field_int[4]);
 
 }
 
@@ -260,8 +260,8 @@ void test_error_paths_dont_fire_callback() {
 
     new_book.apply(message_Cancel);
 
-    assert(got_update == false);
-    assert(new_book.report_stats().unknown_order_ref == (orig_unknown_order_ref + 1));
+    CHECK(got_update == false);
+    CHECK(new_book.report_stats().unknown_order_ref == (orig_unknown_order_ref + 1));
 
     // ----------------------------------------------------------------
     // Scenario 2: Invalid reduction.
@@ -273,16 +273,16 @@ void test_error_paths_dont_fire_callback() {
 
     new_book.apply(message_Add1);
 
-    assert(got_update == true);
-    assert(captured.best_shares == message_Add1.field_int[2]);
+    CHECK(got_update == true);
+    CHECK(captured.best_shares == message_Add1.field_int[2]);
 
     got_update = false;
     uint32_t orig_invalid_reduction = new_book.report_stats().invalid_reduction;
 
     new_book.apply(message_Cancel);
 
-    assert(got_update == false);
-    assert(new_book.report_stats().invalid_reduction == (orig_invalid_reduction + 1));
+    CHECK(got_update == false);
+    CHECK(new_book.report_stats().invalid_reduction == (orig_invalid_reduction + 1));
 
     // ----------------------------------------------------------------
     // Scenario 3: Duplicate insert.
@@ -297,8 +297,8 @@ void test_error_paths_dont_fire_callback() {
 
     new_book.apply(message_Add2);
 
-    assert(got_update == false);
-    assert(new_book.report_stats().order_table_insert_failed == (orig_order_table_insert_failed + 1));
+    CHECK(got_update == false);
+    CHECK(new_book.report_stats().order_table_insert_failed == (orig_order_table_insert_failed + 1));
 
 }
 
@@ -322,7 +322,7 @@ void test_locate_capacity_exceeded() {
     for (uint16_t i = 100; i <= 107; i++) {
         message_Stock_Dir.stock_locate = i;
         new_book.apply(message_Stock_Dir);
-        assert(new_book.report_stats().locate_capacity_exceeded == 0);
+        CHECK(new_book.report_stats().locate_capacity_exceeded == 0);
     }
 
     uint32_t orig_locate_capacity_exceeded = new_book.report_stats().locate_capacity_exceeded;
@@ -333,8 +333,8 @@ void test_locate_capacity_exceeded() {
     message_Add.stock_locate = 108;
     new_book.apply(message_Add);
 
-    assert(got_update == false);
-    assert(new_book.report_stats().locate_capacity_exceeded == (orig_locate_capacity_exceeded + 1));
+    CHECK(got_update == false);
+    CHECK(new_book.report_stats().locate_capacity_exceeded == (orig_locate_capacity_exceeded + 1));
 
 }
 
@@ -373,7 +373,7 @@ void test_multi_symbol_sanity_check() {
     new_book.apply(message_A2);
     uint8_t symbol_index_A2 = captured.symbol_index;
 
-    assert(symbol_index_A1 != symbol_index_A2);
+    CHECK(symbol_index_A1 != symbol_index_A2);
 
     itch::DecodedMessage message_X1{};
     message_X1.msg_type = 'X';
@@ -381,9 +381,9 @@ void test_multi_symbol_sanity_check() {
     message_X1.field_int[1] = 200;                      // shares to cancel.
 
     new_book.apply(message_X1);
-    assert(captured.symbol_index == symbol_index_A1);
-    assert(captured.best_price == message_A1.field_int[4]);
-    assert(captured.best_shares == (message_A1.field_int[2] - message_X1.field_int[1]));
+    CHECK(captured.symbol_index == symbol_index_A1);
+    CHECK(captured.best_price == message_A1.field_int[4]);
+    CHECK(captured.best_shares == (message_A1.field_int[2] - message_X1.field_int[1]));
 
     itch::DecodedMessage message_X2{};
     message_X2.msg_type = 'X';
@@ -391,9 +391,9 @@ void test_multi_symbol_sanity_check() {
     message_X2.field_int[1] = 200;                      // shares to cancel.
 
     new_book.apply(message_X2);
-    assert(captured.symbol_index == symbol_index_A2);
-    assert(captured.best_price == message_A2.field_int[4]);
-    assert(captured.best_shares == (message_A2.field_int[2] - message_X2.field_int[1]));
+    CHECK(captured.symbol_index == symbol_index_A2);
+    CHECK(captured.best_price == message_A2.field_int[4]);
+    CHECK(captured.best_shares == (message_A2.field_int[2] - message_X2.field_int[1]));
 
 }
 
@@ -425,7 +425,7 @@ void test_price_level_capacity_exceeded() {
 
     }
 
-    assert(new_book.report_stats().price_level_capacity_exceeded == 0);
+    CHECK(new_book.report_stats().price_level_capacity_exceeded == 0);
 
     got_update = false;
     uint32_t orig_price_level_capacity_exceeded  = new_book.report_stats().price_level_capacity_exceeded;
@@ -440,9 +440,9 @@ void test_price_level_capacity_exceeded() {
     message_Add1.field_int[4] = book::PriceBook::CAPACITY * 2 + 10; // price.
     new_book.apply(message_Add1);
 
-    assert(got_update == false);
-    assert(new_book.report_stats().price_level_capacity_exceeded == (orig_price_level_capacity_exceeded + 1));
-    assert(new_book.report_stats().order_table_insert_failed == orig_order_table_insert_failed);
+    CHECK(got_update == false);
+    CHECK(new_book.report_stats().price_level_capacity_exceeded == (orig_price_level_capacity_exceeded + 1));
+    CHECK(new_book.report_stats().order_table_insert_failed == orig_order_table_insert_failed);
 
     uint32_t orig_unknown_order_ref       = new_book.report_stats().unknown_order_ref;
     uint32_t orig_invalid_price_decrement = new_book.report_stats().invalid_price_decrement;
@@ -454,8 +454,8 @@ void test_price_level_capacity_exceeded() {
     message_Cancel.field_int[1] = message_Add1.field_int[2]; // the amount of shares to cancel.
     new_book.apply(message_Cancel);
 
-    assert( new_book.report_stats().unknown_order_ref == (orig_unknown_order_ref + 1) );
-    assert(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement);
+    CHECK( new_book.report_stats().unknown_order_ref == (orig_unknown_order_ref + 1) );
+    CHECK(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement);
 
 }
 
@@ -521,9 +521,9 @@ void test_replace_onto_full_book() {
 
     new_book.apply(message_u);
 
-    assert(got_update == true);
-    assert(new_book.report_stats().price_level_capacity_exceeded == orig_price_level_capacity_exceeded + 1);
-    assert(new_book.report_stats().order_table_insert_failed == orig_order_table_insert_failed);
+    CHECK(got_update == true);
+    CHECK(new_book.report_stats().price_level_capacity_exceeded == orig_price_level_capacity_exceeded + 1);
+    CHECK(new_book.report_stats().order_table_insert_failed == orig_order_table_insert_failed);
 
     itch::DecodedMessage message_x1{};
     message_x1.msg_type = 'X';
@@ -532,7 +532,7 @@ void test_replace_onto_full_book() {
 
     uint32_t orig_unknown_order_ref = new_book.report_stats().unknown_order_ref;
     new_book.apply(message_x1);
-    assert(new_book.report_stats().unknown_order_ref == orig_unknown_order_ref + 1);
+    CHECK(new_book.report_stats().unknown_order_ref == orig_unknown_order_ref + 1);
 
     itch::DecodedMessage message_x2{};
     message_x2.msg_type = 'X';
@@ -541,7 +541,7 @@ void test_replace_onto_full_book() {
 
     orig_unknown_order_ref = new_book.report_stats().unknown_order_ref;
     new_book.apply(message_x2);
-    assert(new_book.report_stats().unknown_order_ref == orig_unknown_order_ref + 1);
+    CHECK(new_book.report_stats().unknown_order_ref == orig_unknown_order_ref + 1);
 
 }
 
@@ -577,15 +577,15 @@ void test_failed_decrement_leaves_order_unchanged() {
 
         new_book.apply(reduce);
 
-        assert(got_update == false);
-        assert(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement + 1);
+        CHECK(got_update == false);
+        CHECK(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement + 1);
 
         // order 1 must still hold all 3e9 shares: a full reduction is not an invalid reduction.
         reduce.field_int[1] = 3000000000u;
         new_book.apply(reduce);
 
-        assert(new_book.report_stats().invalid_reduction == orig_invalid_reduction);
-        assert(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement + 2);
+        CHECK(new_book.report_stats().invalid_reduction == orig_invalid_reduction);
+        CHECK(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement + 2);
 
     }
 
@@ -627,11 +627,11 @@ void test_replace_insert_failure_fires_callback() {
 
     new_book.apply(replace);
 
-    assert(new_book.report_stats().order_table_insert_failed == orig_order_table_insert_failed + 1);
-    assert(got_update == true);
-    assert(captured.is_buy == true);
-    assert(captured.best_price == 10);
-    assert(captured.best_shares == 100);
+    CHECK(new_book.report_stats().order_table_insert_failed == orig_order_table_insert_failed + 1);
+    CHECK(got_update == true);
+    CHECK(captured.is_buy == true);
+    CHECK(captured.best_price == 10);
+    CHECK(captured.best_shares == 100);
 
 }
 

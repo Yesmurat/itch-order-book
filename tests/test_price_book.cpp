@@ -1,5 +1,5 @@
 #include "price_book.hpp"
-#include <cassert>
+#include "check.hpp"
 #include <cstdio>
 
 void test_increment_new_level() {
@@ -10,17 +10,17 @@ void test_increment_new_level() {
 
     // bid assertions.
     auto result_bid = book_bid.increment(level0.price, level0.aggregate_shares);
-    assert(result_bid == book::PriceBook::UpdateResult::Ok);
-    assert(book_bid.count() == 1);
-    assert(book_bid.data()[0].price == level0.price);
-    assert(book_bid.data()[0].aggregate_shares == level0.aggregate_shares);
+    CHECK(result_bid == book::PriceBook::UpdateResult::Ok);
+    CHECK(book_bid.count() == 1);
+    CHECK(book_bid.data()[0].price == level0.price);
+    CHECK(book_bid.data()[0].aggregate_shares == level0.aggregate_shares);
     
     // ask assertions.
     auto result_ask = book_ask.increment(level0.price, level0.aggregate_shares);
-    assert(result_ask == book::PriceBook::UpdateResult::Ok);
-    assert(book_ask.count() == 1);
-    assert(book_ask.data()[0].price == level0.price);
-    assert(book_ask.data()[0].aggregate_shares == level0.aggregate_shares);
+    CHECK(result_ask == book::PriceBook::UpdateResult::Ok);
+    CHECK(book_ask.count() == 1);
+    CHECK(book_ask.data()[0].price == level0.price);
+    CHECK(book_ask.data()[0].aggregate_shares == level0.aggregate_shares);
 
 }
 
@@ -32,10 +32,10 @@ void test_increment_existing_level() {
     book0.increment(level0.price, level0.aggregate_shares);
     auto result = book0.increment(level0.price, level0.aggregate_shares);
 
-    assert(result == book::PriceBook::UpdateResult::Ok);
-    assert(book0.count() == 1);
-    assert(book0.data()[0].price == level0.price);
-    assert(book0.data()[0].aggregate_shares == (level0.aggregate_shares * 2));
+    CHECK(result == book::PriceBook::UpdateResult::Ok);
+    CHECK(book0.count() == 1);
+    CHECK(book0.data()[0].price == level0.price);
+    CHECK(book0.data()[0].aggregate_shares == (level0.aggregate_shares * 2));
 
 }
 
@@ -52,44 +52,44 @@ void test_increment_sorted_order() {
 
     // bid.
     auto result1_bid = book_bid.increment(level1.price, level1.aggregate_shares);
-    assert(result1_bid == book::PriceBook::UpdateResult::Ok);
+    CHECK(result1_bid == book::PriceBook::UpdateResult::Ok);
 
     auto result2_bid = book_bid.increment(level2.price, level2.aggregate_shares);
-    assert(result2_bid == book::PriceBook::UpdateResult::Ok);
+    CHECK(result2_bid == book::PriceBook::UpdateResult::Ok);
     
     auto result3_bid = book_bid.increment(level3.price, level3.aggregate_shares);
-    assert(result3_bid == book::PriceBook::UpdateResult::Ok);
+    CHECK(result3_bid == book::PriceBook::UpdateResult::Ok);
 
     auto result4_bid = book_bid.increment(level4.price, level4.aggregate_shares);
-    assert(result4_bid == book::PriceBook::UpdateResult::Ok);
+    CHECK(result4_bid == book::PriceBook::UpdateResult::Ok);
 
     auto result5_bid = book_bid.increment(level5.price, level5.aggregate_shares);
-    assert(result5_bid == book::PriceBook::UpdateResult::Ok);
+    CHECK(result5_bid == book::PriceBook::UpdateResult::Ok);
 
     // ask.
     auto result1_ask = book_ask.increment(level1.price, level1.aggregate_shares);
-    assert(result1_ask == book::PriceBook::UpdateResult::Ok);
+    CHECK(result1_ask == book::PriceBook::UpdateResult::Ok);
 
     auto result2_ask = book_ask.increment(level2.price, level2.aggregate_shares);
-    assert(result2_ask == book::PriceBook::UpdateResult::Ok);
+    CHECK(result2_ask == book::PriceBook::UpdateResult::Ok);
 
     auto result3_ask = book_ask.increment(level3.price, level3.aggregate_shares);
-    assert(result3_ask == book::PriceBook::UpdateResult::Ok);
+    CHECK(result3_ask == book::PriceBook::UpdateResult::Ok);
 
     auto result4_ask = book_ask.increment(level4.price, level4.aggregate_shares);
-    assert(result4_ask == book::PriceBook::UpdateResult::Ok);
+    CHECK(result4_ask == book::PriceBook::UpdateResult::Ok);
 
     auto result5_ask = book_ask.increment(level5.price, level5.aggregate_shares);
-    assert(result5_ask == book::PriceBook::UpdateResult::Ok);
+    CHECK(result5_ask == book::PriceBook::UpdateResult::Ok);
 
-    assert(book_bid.count() == 5);
-    assert(book_ask.count() == 5);
+    CHECK(book_bid.count() == 5);
+    CHECK(book_ask.count() == 5);
 
     std::array<uint32_t, 5> ordered_levels{125000, 210000, 305000, 350000, 498000};
 
     for (int i = 0; i < 5; i++) {
-        assert(book_ask.data()[i].price == ordered_levels[i]);
-        assert(book_bid.data()[i].price == ordered_levels[4-i]);
+        CHECK(book_ask.data()[i].price == ordered_levels[i]);
+        CHECK(book_bid.data()[i].price == ordered_levels[4-i]);
     }
     
 }
@@ -99,15 +99,15 @@ void test_increment_full() {
     book::PriceBook book{true};
     for (size_t i = 1; i <= book::PriceBook::CAPACITY; i++) {
         auto result = book.increment(i, i*2);
-        assert(result == book::PriceBook::UpdateResult::Ok);
+        CHECK(result == book::PriceBook::UpdateResult::Ok);
     }
 
     auto result = book.increment(500000, 200);
-    assert(result == book::PriceBook::UpdateResult::Full);
+    CHECK(result == book::PriceBook::UpdateResult::Full);
 
     auto result1 = book.increment(1, 200);
-    assert(result1 == book::PriceBook::UpdateResult::Ok);
-    assert(book.data()[book::PriceBook::CAPACITY - 1].aggregate_shares == 202);
+    CHECK(result1 == book::PriceBook::UpdateResult::Ok);
+    CHECK(book.data()[book::PriceBook::CAPACITY - 1].aggregate_shares == 202);
 
 }
 
@@ -117,14 +117,14 @@ void test_decrement_partial() {
     book::PriceLevel new_level{305000, 200};
 
     auto inserted = book.increment(new_level.price, new_level.aggregate_shares);
-    assert(inserted == book::PriceBook::UpdateResult::Ok);
+    CHECK(inserted == book::PriceBook::UpdateResult::Ok);
 
     auto shares_reduced = book.decrement(new_level.price, 100);
-    assert(shares_reduced == book::PriceBook::UpdateResult::Ok);
+    CHECK(shares_reduced == book::PriceBook::UpdateResult::Ok);
 
-    assert(book.count() == 1);
-    assert(book.data()[0].price == new_level.price);
-    assert(book.data()[0].aggregate_shares == 100);
+    CHECK(book.count() == 1);
+    CHECK(book.data()[0].price == new_level.price);
+    CHECK(book.data()[0].aggregate_shares == 100);
     
 }
 
@@ -136,26 +136,26 @@ void test_decrement_to_zero() {
     book::PriceLevel level3{915000, 300};
 
     auto inserted1 = book.increment(level1.price, level1.aggregate_shares);
-    assert(inserted1 == book::PriceBook::UpdateResult::Ok);
+    CHECK(inserted1 == book::PriceBook::UpdateResult::Ok);
 
     auto inserted2 = book.increment(level2.price, level2.aggregate_shares);
-    assert(inserted2 == book::PriceBook::UpdateResult::Ok);
+    CHECK(inserted2 == book::PriceBook::UpdateResult::Ok);
 
     auto inserted3 = book.increment(level3.price, level3.aggregate_shares);
-    assert(inserted3 == book::PriceBook::UpdateResult::Ok);
+    CHECK(inserted3 == book::PriceBook::UpdateResult::Ok);
 
-    assert(book.count() == 3);
+    CHECK(book.count() == 3);
 
     auto removed = book.decrement(level2.price, level2.aggregate_shares);
-    assert(removed == book::PriceBook::UpdateResult::Ok);
+    CHECK(removed == book::PriceBook::UpdateResult::Ok);
 
-    assert(book.count() == 2);
+    CHECK(book.count() == 2);
 
-    assert(book.data()[0].price == level3.price);
-    assert(book.data()[0].aggregate_shares == level3.aggregate_shares);
+    CHECK(book.data()[0].price == level3.price);
+    CHECK(book.data()[0].aggregate_shares == level3.aggregate_shares);
 
-    assert(book.data()[1].price == level1.price);
-    assert(book.data()[1].aggregate_shares == level1.aggregate_shares);
+    CHECK(book.data()[1].price == level1.price);
+    CHECK(book.data()[1].aggregate_shares == level1.aggregate_shares);
 
 }
 
@@ -166,14 +166,14 @@ void test_decrement_not_found() {
     book::PriceLevel level2{610000, 100};
 
     auto result = book.increment(level1.price, level1.aggregate_shares);
-    assert(result == book::PriceBook::UpdateResult::Ok);
+    CHECK(result == book::PriceBook::UpdateResult::Ok);
 
     auto add_non_present_values = book.decrement(level2.price, level2.aggregate_shares);
-    assert(add_non_present_values == book::PriceBook::UpdateResult::NotFound);
+    CHECK(add_non_present_values == book::PriceBook::UpdateResult::NotFound);
 
-    assert(book.count() == 1);
-    assert(book.data()[0].price == level1.price);
-    assert(book.data()[0].aggregate_shares == level1.aggregate_shares);
+    CHECK(book.count() == 1);
+    CHECK(book.data()[0].price == level1.price);
+    CHECK(book.data()[0].aggregate_shares == level1.aggregate_shares);
 
 }
 
@@ -183,14 +183,14 @@ void test_decrement_invalid() {
     book::PriceLevel level1{305000, 200};   
 
     auto result = book.increment(level1.price, level1.aggregate_shares);
-    assert(result == book::PriceBook::UpdateResult::Ok);
+    CHECK(result == book::PriceBook::UpdateResult::Ok);
 
     auto result1 = book.decrement(level1.price, level1.aggregate_shares + 200);
-    assert(result1 == book::PriceBook::UpdateResult::InvalidDecrement);
+    CHECK(result1 == book::PriceBook::UpdateResult::InvalidDecrement);
 
-    assert(book.count() == 1);
-    assert(book.data()[0].price == level1.price);
-    assert(book.data()[0].aggregate_shares == level1.aggregate_shares);
+    CHECK(book.count() == 1);
+    CHECK(book.data()[0].price == level1.price);
+    CHECK(book.data()[0].aggregate_shares == level1.aggregate_shares);
 }
 
 void test_top10_promotion() {
@@ -221,27 +221,27 @@ void test_top10_promotion() {
     book.increment(level10.price, level10.aggregate_shares);
     book.increment(level11.price, level11.aggregate_shares);
 
-    assert(book.count() == 11);
+    CHECK(book.count() == 11);
 
-    assert(book.data()[0].price == 120000);  // level2.
-    assert(book.data()[1].price == 180000);  // level8.
-    assert(book.data()[2].price == 235000);  // level4.
-    assert(book.data()[3].price == 295000);  // level10.
-    assert(book.data()[4].price == 345000);  // level6.
-    assert(book.data()[5].price == 410000);  // level1.
-    assert(book.data()[6].price == 560000);  // level7.
-    assert(book.data()[7].price == 630000);  // level11.
-    assert(book.data()[8].price == 720000);  // level9.
-    assert(book.data()[9].price == 875000);  // level3.
-    assert(book.data()[10].price == 990000); // level5.
+    CHECK(book.data()[0].price == 120000);  // level2.
+    CHECK(book.data()[1].price == 180000);  // level8.
+    CHECK(book.data()[2].price == 235000);  // level4.
+    CHECK(book.data()[3].price == 295000);  // level10.
+    CHECK(book.data()[4].price == 345000);  // level6.
+    CHECK(book.data()[5].price == 410000);  // level1.
+    CHECK(book.data()[6].price == 560000);  // level7.
+    CHECK(book.data()[7].price == 630000);  // level11.
+    CHECK(book.data()[8].price == 720000);  // level9.
+    CHECK(book.data()[9].price == 875000);  // level3.
+    CHECK(book.data()[10].price == 990000); // level5.
 
     book.decrement(book.data()[0].price, book.data()[0].aggregate_shares);
-    assert(book.count() == 10);
+    CHECK(book.count() == 10);
 
-    assert(book.data()[0].price == 180000); // confirm level8 shifted from index 1 to 0.
-    assert(book.data()[9].price == 990000); // confirm level5 shifted from index 10 to 9.
+    CHECK(book.data()[0].price == 180000); // confirm level8 shifted from index 1 to 0.
+    CHECK(book.data()[9].price == 990000); // confirm level5 shifted from index 10 to 9.
     
-    assert(book.data()[9].aggregate_shares == 25);
+    CHECK(book.data()[9].aggregate_shares == 25);
 
 }
 
