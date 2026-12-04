@@ -13,7 +13,7 @@ namespace book {
     class PriceBook {
 
         public:
-            static constexpr size_t CAPACITY = 512;
+            static constexpr size_t CAPACITY = 8192;
 
             enum class UpdateResult {Ok, Full, NotFound, InvalidDecrement};
 

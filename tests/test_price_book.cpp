@@ -107,7 +107,7 @@ void test_increment_full() {
 
     auto result1 = book.increment(1, 200);
     assert(result1 == book::PriceBook::UpdateResult::Ok);
-    assert(book.data()[511].aggregate_shares == 202);
+    assert(book.data()[book::PriceBook::CAPACITY - 1].aggregate_shares == 202);
 
 }
 

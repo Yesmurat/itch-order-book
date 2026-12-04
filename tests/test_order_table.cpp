@@ -1,5 +1,6 @@
 #include "order_table.hpp"
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <unordered_map>
 
@@ -161,7 +162,7 @@ void test_capacity_full() {
     book::OrderTable table;
     book::Order order {0, true, 100, 1234500};
 
-    size_t threshold = 58983; // for CAPACITY = 65536 -> threshold ~= 58983
+    size_t threshold = static_cast<size_t>(std::ceil(0.9 * book::OrderTable::CAPACITY)); // insert() accepts while count_ < 0.9 * CAPACITY
 
     for (size_t order_ref = 1; order_ref <= threshold; order_ref++) {
 

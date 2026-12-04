@@ -1,6 +1,6 @@
 #pragma once
 #include <cstddef>
-#include <array>
+#include <vector>
 #include <cstdint>
 
 namespace book {
@@ -16,7 +16,7 @@ namespace book {
     class OrderTable {
 
         public:
-            static constexpr size_t CAPACITY = 65536;
+            static constexpr size_t CAPACITY = 262144;
 
             enum class InsertResult { Ok, Full, AlreadyExists };
 
@@ -101,7 +101,7 @@ namespace book {
                 return static_cast<size_t>(h);
             }
             
-            std::array<Slot, CAPACITY> slots_{};
+            std::vector<Slot> slots_ = std::vector<Slot>(CAPACITY); // heap: 8 MiB would overflow the stack
             size_t count_ = 0;
             
             size_t probe(uint64_t order_ref) const { // returns the slot index for this key

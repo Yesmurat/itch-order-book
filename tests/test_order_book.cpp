@@ -493,7 +493,7 @@ void test_replace_onto_full_book() {
     message_a.msg_type     = 'A';
     message_a.stock_locate = 100;
     message_a.field_str[1] = 'B';
-    message_a.field_int[0] = 1000; // order ref.
+    message_a.field_int[0] = book::PriceBook::CAPACITY + 1000; // order ref, above the loop's 1..CAPACITY-1.
     message_a.field_int[2] = 200;
     message_a.field_int[4] = i+1;
     new_book.apply(message_a);
@@ -502,7 +502,7 @@ void test_replace_onto_full_book() {
     message_b.msg_type     = 'A';
     message_b.stock_locate = 100;
     message_b.field_str[1] = 'B';
-    message_b.field_int[0] = 1001; // order ref.
+    message_b.field_int[0] = book::PriceBook::CAPACITY + 1001; // order ref.
     message_b.field_int[2] = 200;
     message_b.field_int[4] = i+1;
     new_book.apply(message_b);
@@ -511,7 +511,7 @@ void test_replace_onto_full_book() {
     itch::DecodedMessage message_u{};
     message_u.msg_type = 'U';
     message_u.field_int[0] = message_a.field_int[0]; // orig order ref.
-    message_u.field_int[1] = 1002;                   // new order ref.
+    message_u.field_int[1] = book::PriceBook::CAPACITY + 1002; // new order ref.
     message_u.field_int[2] = 250;                    // shares.
     message_u.field_int[3] = i+10;                   // price.
 
