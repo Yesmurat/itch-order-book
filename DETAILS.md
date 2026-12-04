@@ -69,7 +69,7 @@ No `.bin` files are in the repo; `generate_stream.py` writes them to `data/`, cr
 ```bash
 python3 scripts/generate_stream.py sample     # data/sample_stream.bin (4 messages)
 python3 scripts/generate_stream.py large      # data/large_stream.bin  (50,000 messages)
-./build/order_book_cli data/large_stream.bin | tail -8
+./build/order_book_cli data/large_stream.bin | tail -7
 ```
 
 `order_book_cli` prints a `BookUpdate` per successful mutation, then the seven counters that all should be zero on a well-formed stream, which is the real check that the input exercised book-building rather than error paths.
@@ -143,4 +143,4 @@ mixed      p50 130-250 ns    p90 170-360 ns    p99 360-620 ns
 Adds-only  p50  60- 70 ns    p90 180-300 ns    p99 380-540 ns
 ```
 
-Mixed costs ~2x more at the median (~2.6x once the 22 ns overhead is subtracted from both): `X`/`D`/`U` each do an `OrderTable::find` that Adds skip, the table sits at ~15% load so probes are longer, and `U` is the heaviest path - find, decrement, erase, insert, increment. But the tails are indistinguishable, because every first Add at a new price must insert into the sorted array and shift everything above it. Mixed raises the typical cost; Adds-only raises the worst cost.
+Mixed costs ~2x more at the median: `X`/`D`/`U` each do an `OrderTable::find` that Adds skip, the table sits at ~15% load so probes are longer, and `U` is the heaviest path - find, decrement, erase, insert, increment. But the tails are indistinguishable, because every first Add at a new price must insert into the sorted array and shift everything above it. Mixed raises the typical cost; Adds-only raises the worst cost.
