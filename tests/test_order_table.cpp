@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
+#include <vector>
 
 void test_insert_and_find() {
 
@@ -208,6 +209,111 @@ void test_sustained_reuse() {
 
 }
 
+void test_erase_shifts_chain_across_wraparound() {
+
+    // Three keys sharing the last slot as home: their chain wraps to slots 0 and 1.
+    const size_t last = book::OrderTable::CAPACITY - 1;
+    std::vector<uint64_t> keys;
+
+    for (uint64_t key = 1; keys.size() < 3; key++) {
+        if ((local_hash(key) & (book::OrderTable::CAPACITY - 1)) == last) {
+            keys.push_back(key);
+        }
+    }
+
+    book::OrderTable table;
+
+    for (size_t k = 0; k < keys.size(); k++) {
+        auto result = table.insert(keys[k], book::Order{0, true, (uint32_t)(k + 1), 100});
+        assert(result == book::OrderTable::InsertResult::Ok);
+    }
+
+    // erasing the head must shift the other two back, keeping both findable.
+    assert(table.erase(keys[0]) == true);
+    assert(table.find(keys[0]) == nullptr);
+
+    for (size_t k = 1; k < keys.size(); k++) {
+        book::Order* found = table.find(keys[k]);
+        assert(found != nullptr);
+        assert(found->shares == k + 1);
+    }
+
+    // erasing the middle one leaves the tail findable.
+    assert(table.erase(keys[1]) == true);
+    book::Order* tail = table.find(keys[2]);
+    assert(tail != nullptr);
+    assert(tail->shares == 3);
+
+}
+
+static book::Order order_for(uint64_t order_ref) { // contents derived from the key, so find() can be checked
+
+    return book::Order{ (uint8_t)(order_ref % 8), (order_ref & 1) == 0,
+                        (uint32_t)(order_ref % 1000 + 1), (uint32_t)(order_ref % 100000) };
+
+}
+
+void test_real_feed_churn() {
+
+    // Mirrors book/real_stream.bin (8 symbols, 30 Dec 2019): ~3.2M adds, ~3.0M deletes,
+    // live orders steady near 89k (~1/3 of CAPACITY), order refs rising with gaps.
+    // With tombstones, empty slots fell to 3 by 5.5M messages and probes degraded ~300x.
+
+    const size_t   LIVE  = book::OrderTable::CAPACITY / 3;
+    const uint64_t STEPS = 8 * book::OrderTable::CAPACITY;
+
+    book::OrderTable      table;
+    std::vector<uint64_t> live;
+    live.reserve(LIVE + 1);
+
+    uint64_t rng       = 0x9e3779b97f4a7c15; // fixed seed: deterministic
+    uint64_t order_ref = 0;
+
+    auto next = [&rng]() {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; // xorshift64
+        return rng;
+    };
+
+    auto verify_live = [&]() {
+        for (uint64_t ref : live) {
+            book::Order* found = table.find(ref);
+            assert(found != nullptr);
+            assert(found->shares == order_for(ref).shares);
+            assert(found->price  == order_for(ref).price);
+        }
+    };
+
+    for (uint64_t step = 0; step < STEPS; step++) {
+
+        order_ref += 1 + next() % 64;
+
+        auto inserted = table.insert(order_ref, order_for(order_ref));
+        assert(inserted == book::OrderTable::InsertResult::Ok);
+        live.push_back(order_ref);
+
+        if (live.size() > LIVE) { // steady state: one delete per add, random victim
+
+            size_t   victim_idx = next() % live.size();
+            uint64_t victim     = live[victim_idx];
+
+            assert(table.erase(victim) == true);
+            assert(table.find(victim) == nullptr);
+
+            live[victim_idx] = live.back();
+            live.pop_back();
+
+        }
+
+        if (step % book::OrderTable::CAPACITY == 0) {
+            verify_live();
+        }
+
+    }
+
+    verify_live();
+
+}
+
 int main () {
 
     test_insert_and_find();
@@ -218,6 +324,8 @@ int main () {
     test_collision();
     test_capacity_full();
     test_sustained_reuse();
+    test_erase_shifts_chain_across_wraparound();
+    test_real_feed_churn();
 
     puts("all Order Table tests passed.\n");
     return 0;
