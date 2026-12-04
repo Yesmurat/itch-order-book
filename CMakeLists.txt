@@ -46,6 +46,8 @@ add_test(NAME itch_decoder COMMAND test_itch_decoder)
 add_executable(test_order_table tests/test_order_table.cpp)
 target_include_directories(test_order_table PRIVATE ${CMAKE_SOURCE_DIR}/book)
 add_test(NAME order_table COMMAND test_order_table)
+# Fail rather than hang if probes degrade (the tombstone regression took minutes).
+set_tests_properties(order_table PROPERTIES TIMEOUT 30)
 
 # Create a test_price_book target, add path to its include files, and treat it as a test.
 add_executable(test_price_book tests/test_price_book.cpp)
