@@ -7,14 +7,14 @@ Design notes, test inventory, and measurement methodology behind the [README](RE
 | Component | Tests |
 |---|---|
 | ITCH decoder, table-driven (`src/itch_decoder.hpp`) | `tests/test_itch_decoder.cpp` - 20 |
-| Order table - open-addressing hash, backward-shift deletion (`book/order_table.hpp`) | `tests/test_order_table.cpp` - 10 |
-| Price book - sorted bounded array (`book/price_book.hpp`) | `tests/test_price_book.cpp` - 9 |
-| Order book engine, all 9 message types (`book/order_book.hpp`) | `tests/test_order_book.cpp` - 12 |
-| Book inspection CLI (`book/order_book_cli.cpp`) | - |
-| Decoder inspection CLI (`src/itch_model_cli.cpp`) | - |
-| Throughput and `apply()` latency instrumentation (`book/order_book_latency.cpp`) | - |
-| Test-stream generator (`book/generate_stream.py`) | seven error counters read zero across 50,000 messages |
-| Real-data filter (`book/filter_stream.py`) | seven error counters read zero across 6,845,476 real messages - see Real data |
+| Order table - open-addressing hash, backward-shift deletion (`src/order_table.hpp`) | `tests/test_order_table.cpp` - 10 |
+| Price book - sorted bounded array (`src/price_book.hpp`) | `tests/test_price_book.cpp` - 9 |
+| Order book engine, all 9 message types (`src/order_book.hpp`) | `tests/test_order_book.cpp` - 12 |
+| Book inspection CLI (`apps/order_book_cli.cpp`) | - |
+| Decoder inspection CLI (`apps/itch_model_cli.cpp`) | - |
+| Throughput and `apply()` latency instrumentation (`apps/order_book_latency.cpp`) | - |
+| Test-stream generator (`scripts/generate_stream.py`) | seven error counters read zero across 50,000 messages |
+| Real-data filter (`scripts/filter_stream.py`) | seven error counters read zero across 6,845,476 real messages - see Real data |
 
 In scope: the 9 ITCH 5.0 message types needed to build a book - System Event, Stock Directory, Add Order, Add Order with MPID, Order Executed, Order Executed With Price, Order Cancel, Order Delete, Order Replace.
 
@@ -54,7 +54,9 @@ cmake -B build && cmake --build build
 ctest --test-dir build              # 51 tests across 4 suites
 ```
 
-C++17, no external dependencies. Python 3 is used only by `book/generate_stream.py` and `book/filter_stream.py`, standard library only.
+C++17, no external dependencies. Python 3 is used only by `scripts/generate_stream.py` and `scripts/filter_stream.py`, standard library only.
+
+Layout: library headers in `src/`, command-line tools in `apps/`, Python scripts in `scripts/`, tests in `tests/`. Generated streams go to `data/`, which is gitignored.
 
 The build defaults to Release (`-O3 -DNDEBUG`). The 331 test checks use `CHECK()` from `tests/check.hpp` rather than `assert()`, so they stay live under `NDEBUG`.
 
@@ -62,13 +64,12 @@ CI (`.github/workflows/ci.yml`) runs two jobs on every push: a Release build wit
 
 ## Streams
 
-No `.bin` files are in the repo; `generate_stream.py` writes them.
+No `.bin` files are in the repo; `generate_stream.py` writes them to `data/`, creating it if missing.
 
 ```bash
-cd book
-python3 generate_stream.py sample     # sample_stream.bin (4 messages)
-python3 generate_stream.py large      # large_stream.bin  (50,000 messages)
-cd .. && ./build/order_book_cli book/large_stream.bin | tail -8
+python3 scripts/generate_stream.py sample     # data/sample_stream.bin (4 messages)
+python3 scripts/generate_stream.py large      # data/large_stream.bin  (50,000 messages)
+./build/order_book_cli data/large_stream.bin | tail -8
 ```
 
 `order_book_cli` prints a `BookUpdate` per successful mutation, then the seven counters that all should be zero on a well-formed stream, which is the real check that the input exercised book-building rather than error paths.
@@ -81,11 +82,11 @@ Prices come from a narrow band per side, so bids never cross asks and levels are
 
 ## Real data
 
-`book/filter_stream.py` cuts a Nasdaq ITCH 5.0 day file down to what the book replays: 8 symbols and the 9 supported types. Tested on Nasdaq's sample day `12302019.NASDAQ_ITCH50.gz` (30 Dec 2019), not in the repo:
+`scripts/filter_stream.py` cuts a Nasdaq ITCH 5.0 day file down to what the book replays: 8 symbols and the 9 supported types. Tested on Nasdaq's sample day `12302019.NASDAQ_ITCH50.gz` (30 Dec 2019), not in the repo:
 
 ```bash
-gunzip -c 12302019.NASDAQ_ITCH50.gz | python3 book/filter_stream.py > book/real_stream.bin
-./build/order_book_cli book/real_stream.bin | tail -7
+gunzip -c 12302019.NASDAQ_ITCH50.gz | python3 scripts/filter_stream.py     # -> data/real_stream.bin; -o - for stdout
+./build/order_book_cli data/real_stream.bin | tail -7
 ```
 
 Default symbols: AAPL, MSFT, NVDA, AMD, INTC, MU, QCOM, AVGO. Output: 6,845,476 messages, 207 MB.
@@ -107,7 +108,7 @@ All seven error counters read zero after the full replay. Peaks: 105,072 live or
 
 To measure latency run the following:
 ```bash
-./build/order_book_latency book/large_stream.bin
+./build/order_book_latency data/large_stream.bin
 ```
 
 Two passes over the file, each with a fresh book. The first streams `decode_each()` into `apply()` with no per-message timers and reports end-to-end throughput. The second times `apply()` alone: `steady_clock` is read immediately before `apply()` and again inside the callback, and the sample is stored after `apply()` returns, so storing it never lands inside a timed interval.
@@ -123,7 +124,7 @@ End to end, decode + apply, Release build:
 
 `apply()` alone, eight runs on the real file, 6,845,462 samples each (every message but the 14 `R`/`S`), and twelve on the synthetic stream, 49,992 samples each:
 
-|     | real day (8 symbols)  | synthetic (`large_stream.bin`) |
+|     | real day (8 symbols)  | synthetic (`data/large_stream.bin`) |
 | --- | ---                   | ---                            |
 | p50 | 119 - 184 ns          | 76 - 261 ns                    |
 | p90 | 369 - 466 ns          | 184 - 521 ns                   |

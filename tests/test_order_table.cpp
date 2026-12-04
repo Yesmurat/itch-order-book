@@ -255,7 +255,7 @@ static book::Order order_for(uint64_t order_ref) { // contents derived from the 
 
 void test_real_feed_churn() {
 
-    // Mirrors book/real_stream.bin (8 symbols, 30 Dec 2019): ~3.2M adds, ~3.0M deletes,
+    // Mirrors data/real_stream.bin (8 symbols, 30 Dec 2019): ~3.2M adds, ~3.0M deletes,
     // live orders steady near 89k (~1/3 of CAPACITY), order refs rising with gaps.
     // With tombstones, empty slots fell to 3 by 5.5M messages and probes degraded ~300x.
 

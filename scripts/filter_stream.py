@@ -1,3 +1,4 @@
+import os
 import sys
 import argparse
 
@@ -5,12 +6,13 @@ import argparse
 # a raw day names ~8,900 symbols (OrderBook holds 8) and ~46% of its messages are
 # types this project does not implement.
 #
-#   gunzip -c 12302019.NASDAQ_ITCH50.gz | python3 book/filter_stream.py > real_stream.bin
+#   gunzip -c 12302019.NASDAQ_ITCH50.gz | python3 scripts/filter_stream.py     # -> data/real_stream.bin
 
 SUPPORTED       = set(b'SRAFECXDU')     # the 9 types OrderBook::apply() handles
 ORDER_TYPES     = set(b'AFECXDU')       # carry a meaningful stock_locate
 MAX_LOCATES     = 8                     # array<SymbolBook,8>
 DEFAULT_SYMBOLS = ['AAPL', 'MSFT', 'NVDA', 'AMD', 'INTC', 'MU', 'QCOM', 'AVGO']
+DEFAULT_OUTPUT  = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'real_stream.bin'))
 
 USAGE = 'filter a Nasdaq ITCH 5.0 stream down to a few symbols and the 9 supported types'
 
@@ -164,6 +166,9 @@ if __name__ == "__main__":
     
     parser.add_argument("--max-messages", type=int, default=0,
                         help="stop after emitting this many messages (0 = no limit)")
+
+    parser.add_argument("-o", "--output", default=DEFAULT_OUTPUT,
+                        help="output file (default: data/real_stream.bin); '-' for stdout")
     
     args = parser.parse_args()
 
@@ -175,7 +180,17 @@ if __name__ == "__main__":
 
     src = open(args.path, "rb") if args.path else sys.stdin.buffer
 
-    filter_stream(src, sys.stdout.buffer, wanted, args.max_messages)
+    if args.output == "-":
+        out = sys.stdout.buffer
+    else:
+        os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+        out = open(args.output, "wb")
+
+    filter_stream(src, out, wanted, args.max_messages)
+
+    if out is not sys.stdout.buffer:
+        out.close()
+        sys.stderr.write("wrote %s\n" % args.output)
 
     if args.path:
         src.close()

@@ -1,3 +1,4 @@
+import os
 import sys
 import random
 
@@ -8,6 +9,7 @@ TICK        = 100                                # one cent
 BAND        = 10                                 # ticks per side
 WARMUP      = 500
 TOTAL       = 50_000
+DATA_DIR    = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')   # repo-root data/
 
 # Message packers.
 # ----------------------------------------------------------------
@@ -251,13 +253,18 @@ if __name__ == "__main__":
         sys.exit(1)
 
     elif sys.argv[1] == "sample":
-        data, path = build_sample_stream(), "sample_stream.bin"
+        data, name = build_sample_stream(), "sample_stream.bin"
 
     elif sys.argv[1] == "large":
-        data, path = build_large_stream(), "large_stream.bin"
+        data, name = build_large_stream(), "large_stream.bin"
 
     else:
         sys.stderr.write("usage: generate_stream.py {sample|large}\n")
         sys.exit(1)
 
+    os.makedirs(DATA_DIR, exist_ok=True)
+    path = os.path.normpath(os.path.join(DATA_DIR, name))
+
     with open(path, "wb") as file: file.write(data)
+
+    sys.stderr.write("wrote %s\n" % path)

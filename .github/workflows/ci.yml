@@ -23,8 +23,8 @@ jobs:
       # End to end: replay the 50,000-message synthetic stream; all seven error counters must be 0.
       - name: Replay smoke test
         run: |
-          (cd book && python3 generate_stream.py large)
-          ./build/order_book_cli book/large_stream.bin | tail -7 | tee counters.txt
+          python3 scripts/generate_stream.py large
+          ./build/order_book_cli data/large_stream.bin | tail -7 | tee counters.txt
           ! grep -vE ':[[:space:]]+0$' counters.txt
 
   sanitizers:

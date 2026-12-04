@@ -20,9 +20,9 @@ Single-threaded, Release build, measured on an untuned development machine. Meth
 ```
   [2-byte length][ITCH message] blocks
     -> src/itch_decoder.hpp    decode_each()  bytes -> DecodedMessage, one at a time
-    -> book/order_book.hpp     apply()        dispatch on message type
-         +-- book/order_table.hpp   order_ref -> {symbol, side, shares, price}
-         +-- book/price_book.hpp    sorted {price, aggregate_shares}, best first
+    -> src/order_book.hpp      apply()        dispatch on message type
+         +-- src/order_table.hpp    order_ref -> {symbol, side, shares, price}
+         +-- src/price_book.hpp     sorted {price, aggregate_shares}, best first
          v
        BookUpdate callback
 ```
@@ -44,9 +44,9 @@ Handles the 9 message types needed to build a book. Not included: trades, auctio
 cmake -B build && cmake --build build    # Release by default
 ctest --test-dir build
 
-cd book && python3 generate_stream.py large && cd ..
-./build/order_book_cli book/large_stream.bin | tail -7       # error counters, all 0
-./build/order_book_latency book/large_stream.bin             # throughput + latency percentiles
+python3 scripts/generate_stream.py large                     # -> data/large_stream.bin
+./build/order_book_cli data/large_stream.bin | tail -7       # error counters, all 0
+./build/order_book_latency data/large_stream.bin             # throughput + latency percentiles
 ```
 
 CI builds and tests every push, plus a second run under AddressSanitizer and UndefinedBehaviorSanitizer. To replay real data, see [DETAILS.md](DETAILS.md#real-data).
