@@ -217,11 +217,7 @@ namespace book {
                         bool    is_buy       = order->is_buy;
 
                         // found.
-                        if (executed_shares <= order->shares) {
-                            order->shares -= executed_shares;
-                        }
-                        
-                        else {
+                        if (executed_shares > order->shares) {
                             // report that executed shares exceed order's shares.
                             invalid_reduction_++;
                             break;
@@ -251,6 +247,8 @@ namespace book {
                                 }
 
                         }
+
+                        order->shares -= executed_shares; // only once the ladder accepted the decrement
 
                         if (order->shares == 0) {
                             // the order is fully filled
@@ -304,11 +302,7 @@ namespace book {
                         bool    is_buy       = order->is_buy;
 
                         // found.
-                        if (executed_shares <= order->shares) {
-                            order->shares -= executed_shares;
-                        }
-                        
-                        else {
+                        if (executed_shares > order->shares) {
                             // report that executed shares exceed order's shares.
                             invalid_reduction_++;
                             break;
@@ -338,6 +332,8 @@ namespace book {
                                 }
 
                         }
+
+                        order->shares -= executed_shares; // only once the ladder accepted the decrement
 
                         if (order->shares == 0) {
                             // the order is fully filled
@@ -376,11 +372,7 @@ namespace book {
                         uint8_t symbol_index = order->symbol_index;
                         bool    is_buy       = order->is_buy;
 
-                        if (cancelled_shares <= order->shares) {
-                            order->shares -= cancelled_shares;
-                        }
-                        
-                        else {
+                        if (cancelled_shares > order->shares) {
                             invalid_reduction_++;
                             break;
                         }
@@ -408,6 +400,8 @@ namespace book {
                             }
 
                         }
+
+                        order->shares -= cancelled_shares; // only once the ladder accepted the decrement
 
                         if (order->shares == 0) {
                             order_table_.erase(order_ref);
@@ -550,19 +544,18 @@ namespace book {
 
                         order_table_.erase(orig_order_ref);
 
+                        PriceBook& side_book = orig_is_buy ? books_[orig_symbol_index].bids : books_[orig_symbol_index].asks;
+
                         Order new_order{orig_symbol_index, orig_is_buy, new_shares, new_price};
                         auto result = order_table_.insert(new_order_ref, new_order);
 
+                        // On either failure the original order is already off the ladder,
+                        // so the book has changed and the callback below still fires.
                         if (result != OrderTable::InsertResult::Ok) {
                             order_table_insert_failed_++;
-                            break;
                         }
 
-                        PriceBook& side_book = orig_is_buy ? books_[orig_symbol_index].bids : books_[orig_symbol_index].asks;
-
-                        auto result1 = side_book.increment(new_price, new_shares);
-
-                        if (result1 != PriceBook::UpdateResult::Ok) {
+                        else if (side_book.increment(new_price, new_shares) != PriceBook::UpdateResult::Ok) {
                             order_table_.erase(new_order_ref);
                             price_level_capacity_exceeded_++;
                         }

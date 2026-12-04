@@ -545,6 +545,96 @@ void test_replace_onto_full_book() {
 
 }
 
+void test_failed_decrement_leaves_order_unchanged() {
+
+    // Two 3e9-share orders at one price wrap the level's uint32_t total to 1,705,032,704,
+    // the only way through the public API to make a price-book decrement fail.
+    for (char type : {'E', 'C', 'X'}) {
+
+        book::OrderBook new_book;
+        bool got_update = false;
+        new_book.set_callback([&](const book::BookUpdate&) { got_update = true; });
+
+        for (uint64_t ref : {1, 2}) {
+            itch::DecodedMessage add{};
+            add.msg_type     = 'A';
+            add.stock_locate = 10;
+            add.field_int[0] = ref;           // order reference.
+            add.field_str[1] = 'B';
+            add.field_int[2] = 3000000000u;   // shares.
+            add.field_int[4] = 100;           // price.
+            new_book.apply(add);
+        }
+
+        itch::DecodedMessage reduce{};
+        reduce.msg_type     = type;
+        reduce.field_int[0] = 1;              // order reference.
+        reduce.field_int[1] = 2000000000u;    // exceeds the wrapped level total.
+
+        got_update = false;
+        uint32_t orig_invalid_price_decrement = new_book.report_stats().invalid_price_decrement;
+        uint32_t orig_invalid_reduction       = new_book.report_stats().invalid_reduction;
+
+        new_book.apply(reduce);
+
+        assert(got_update == false);
+        assert(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement + 1);
+
+        // order 1 must still hold all 3e9 shares: a full reduction is not an invalid reduction.
+        reduce.field_int[1] = 3000000000u;
+        new_book.apply(reduce);
+
+        assert(new_book.report_stats().invalid_reduction == orig_invalid_reduction);
+        assert(new_book.report_stats().invalid_price_decrement == orig_invalid_price_decrement + 2);
+
+    }
+
+}
+
+void test_replace_insert_failure_fires_callback() {
+
+    book::OrderBook new_book;
+    book::BookUpdate captured{};
+    bool got_update = false;
+    new_book.set_callback([&](const book::BookUpdate& u) { captured = u; got_update = true; });
+
+    itch::DecodedMessage add1{};
+    add1.msg_type     = 'A';
+    add1.stock_locate = 10;
+    add1.field_int[0] = 1;    // order reference.
+    add1.field_str[1] = 'B';
+    add1.field_int[2] = 100;  // shares.
+    add1.field_int[4] = 10;   // price.
+    new_book.apply(add1);
+
+    itch::DecodedMessage add2 = add1;
+    add2.field_int[0] = 2;    // order reference.
+    add2.field_int[2] = 50;   // shares.
+    add2.field_int[4] = 20;   // price: the best bid.
+    new_book.apply(add2);
+
+    // replace order 2 with a reference that already exists: the insert fails,
+    // but order 2 has already left the ladder, so the top of book changed.
+    itch::DecodedMessage replace{};
+    replace.msg_type     = 'U';
+    replace.field_int[0] = 2;   // original order reference.
+    replace.field_int[1] = 1;   // new order reference, already live.
+    replace.field_int[2] = 70;  // shares.
+    replace.field_int[3] = 30;  // price.
+
+    got_update = false;
+    uint32_t orig_order_table_insert_failed = new_book.report_stats().order_table_insert_failed;
+
+    new_book.apply(replace);
+
+    assert(new_book.report_stats().order_table_insert_failed == orig_order_table_insert_failed + 1);
+    assert(got_update == true);
+    assert(captured.is_buy == true);
+    assert(captured.best_price == 10);
+    assert(captured.best_shares == 100);
+
+}
+
 int main() {
 
     test_add_order_creates_level        ();
@@ -557,6 +647,8 @@ int main() {
     test_multi_symbol_sanity_check      ();
     test_price_level_capacity_exceeded  ();
     test_replace_onto_full_book         ();
+    test_failed_decrement_leaves_order_unchanged ();
+    test_replace_insert_failure_fires_callback   ();
 
     return 0;
 }
