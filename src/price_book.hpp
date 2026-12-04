@@ -22,34 +22,25 @@ namespace book {
 
             UpdateResult increment(uint32_t price, uint32_t shares) {
 
-                int lowerbound = 0;
-                int upperbound = count_ - 1;
+                // Same half-open search as decrement(); on a miss, lo is the insertion point.
+                size_t lo = 0;
+                size_t hi = count_;
 
-                if (count_ != 0) {
+                while (lo < hi) {
 
-                    while (lowerbound <= upperbound) {
+                    size_t mid = lo + (hi - lo) / 2;
 
-                        int midPoint = lowerbound + (upperbound - lowerbound) / 2;
-                    
-                        if (levels_[midPoint].price == price) { // Target found at midPoint.
+                    if (levels_[mid].price == price) { // Target found at mid.
+                        levels_[mid].aggregate_shares += shares;
+                        return UpdateResult::Ok;
+                    }
 
-                            levels_[midPoint].aggregate_shares += shares;
-                            return UpdateResult::Ok;
+                    else if (is_better(levels_[mid].price, price)) {
+                        lo = mid + 1;
+                    }
 
-                        }
-                    
-                        else {
-
-                            if (is_better(levels_[midPoint].price, price)) {
-                                lowerbound = midPoint + 1;
-                            }
-                        
-                            else {
-                                upperbound = midPoint - 1;
-                            }
-
-                        }
-
+                    else {
+                        hi = mid;
                     }
 
                 }
@@ -58,19 +49,13 @@ namespace book {
                 if (count_ == CAPACITY) {
                     return UpdateResult::Full;
                 }
-                
-                else {
 
-                    for (int i = count_-1; i >= lowerbound; i--)
-                        levels_[i+1] = levels_[i]; // shift the elements
+                // shift everything from lo right by one, then place the new level.
+                std::copy_backward(levels_.begin() + lo, levels_.begin() + count_, levels_.begin() + count_ + 1);
+                levels_[lo] = {price, shares};
 
-                    // place the new level.
-                    levels_[lowerbound] = {price, shares};
-
-                    count_++;
-                    return UpdateResult::Ok;
-
-                }
+                count_++;
+                return UpdateResult::Ok;
 
             }
 
