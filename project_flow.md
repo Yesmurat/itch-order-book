@@ -41,7 +41,7 @@ The two distinctions worth holding onto: **message vs. order** (an event vs. the
 
 | File | Role |
 |---|---|
-| `itch_decoder.hpp` | The decoder. Takes raw ITCH bytes and turns them into a `DecodedMessage` struct: message type, order reference, price, shares, etc. A pure translation layer — bytes in, one structured C++ object out. Stateless: decoding one message has no memory of any other message. Knows nothing about "the book" at all. |
+| `src/itch_decoder.hpp` | The decoder. Takes raw ITCH bytes and turns them into a `DecodedMessage` struct: message type, order reference, price, shares, etc. A pure translation layer — bytes in, one structured C++ object out. Stateless: decoding one message has no memory of any other message. Knows nothing about "the book" at all. |
 | `order_table.hpp` | The lookup table. One table that turns `order_ref` into an actual `Order`, used so that reference-only messages can recover what they need. |
 | `price_book.hpp` | The actual "book" in the visual sense. One instance holds a sorted list of `{price, aggregate_shares}` for one side (bids or asks) of one stock — the thing a trader would actually look at: the price ladder. |
 | `order_book.hpp` | The orchestrator that connects the other three together. Holds 8 `SymbolBook`s (one per stock, each just a pair of `PriceBook`s — bids and asks), the one shared `OrderTable`, and the `stock_locate -> symbol index` resolver. Its single public method, `apply()`, is the entry point: hand it one `DecodedMessage`, and it figures out, based on message type, what needs to happen to the `OrderTable` and/or the right `PriceBook`. |
@@ -50,7 +50,7 @@ The two distinctions worth holding onto: **message vs. order** (an event vs. the
 
 ```
 raw ITCH bytes
-    → itch_decoder.hpp: decode_one()/decode_all() → DecodedMessage
+    → src/itch_decoder.hpp: decode_each() → one DecodedMessage at a time
         → order_book.hpp: OrderBook::apply(DecodedMessage)
             → looks up/updates order_table_ (OrderTable)
             → calls increment()/decrement() on the right PriceBook

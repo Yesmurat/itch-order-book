@@ -9,17 +9,17 @@ Replayed a full real trading day: Nasdaq's 30 Dec 2019 feed, filtered to 8 symbo
 | | |
 |---|---|
 | Messages replayed | 6,845,476, with **zero errors** |
-| Book update latency | p50 ~210-270 ns, p99 ~0.9-1.6 us |
-| Total book time for the day | ~2 s |
-| Tests | 49 tests across 4 suites |
+| End to end, decode + book | 1.7-2.3 s for the day (~3-4M messages/s), 13 MB peak memory |
+| Book update latency | p50 ~120-185 ns, p99 ~0.75-0.9 us |
+| Tests | 51 tests across 4 suites |
 
-Single-threaded, measured on an untuned development machine. Methodology and caveats: [DETAILS.md](DETAILS.md#latency).
+Single-threaded, Release build, measured on an untuned development machine. Methodology and caveats: [DETAILS.md](DETAILS.md#latency).
 
 ## How it works
 
 ```
   [2-byte length][ITCH message] blocks
-    -> itch_decoder.hpp        decode_all()   bytes -> DecodedMessage
+    -> src/itch_decoder.hpp    decode_each()  bytes -> DecodedMessage, one at a time
     -> book/order_book.hpp     apply()        dispatch on message type
          +-- book/order_table.hpp   order_ref -> {symbol, side, shares, price}
          +-- book/price_book.hpp    sorted {price, aggregate_shares}, best first
@@ -32,7 +32,7 @@ After an Add, ITCH identifies an order only by its reference number; price, side
 - **`OrderTable`**: an open-addressing hash table from order reference to order details. It uses backward-shift deletion: an earlier tombstone version slowed ~300x on real data as deleted slots piled up.
 - **`PriceBook`**: one sorted array of price levels per side per symbol, best price first.
 
-Malformed messages are rejected and counted before they reach the book. Capacities are fixed and sized from the real day's peaks (105,072 live orders, 4,227 price levels on one side).
+Messages are decoded and applied one at a time, so memory stays flat however long the feed. Malformed messages are rejected and counted before they reach the book. Capacities are fixed and sized from the real day's peaks (105,072 live orders, 4,227 price levels on one side).
 
 ## Scope
 
@@ -41,12 +41,12 @@ Handles the 9 message types needed to build a book. Not included: trades, auctio
 ## Build and run
 
 ```bash
-cmake -B build && cmake --build build
+cmake -B build && cmake --build build    # Release by default
 ctest --test-dir build
 
 cd book && python3 generate_stream.py large && cd ..
 ./build/order_book_cli book/large_stream.bin | tail -7       # error counters, all 0
-./build/order_book_latency book/large_stream.bin             # latency percentiles
+./build/order_book_latency book/large_stream.bin             # throughput + latency percentiles
 ```
 
-Don't build with `-DCMAKE_BUILD_TYPE=Release`: it disables `assert()`, which every test relies on. To replay real data, see [DETAILS.md](DETAILS.md#real-data).
+CI builds and tests every push, plus a second run under AddressSanitizer and UndefinedBehaviorSanitizer. To replay real data, see [DETAILS.md](DETAILS.md#real-data).

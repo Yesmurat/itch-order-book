@@ -6,13 +6,13 @@ Design notes, test inventory, and measurement methodology behind the [README](RE
 
 | Component | Tests |
 |---|---|
-| ITCH decoder, table-driven (`itch_decoder.hpp`) | `tests/test_itch_decoder.cpp` - 20 |
+| ITCH decoder, table-driven (`src/itch_decoder.hpp`) | `tests/test_itch_decoder.cpp` - 20 |
 | Order table - open-addressing hash, backward-shift deletion (`book/order_table.hpp`) | `tests/test_order_table.cpp` - 10 |
 | Price book - sorted bounded array (`book/price_book.hpp`) | `tests/test_price_book.cpp` - 9 |
-| Order book engine, all 9 message types (`book/order_book.hpp`) | `tests/test_order_book.cpp` - 10 |
+| Order book engine, all 9 message types (`book/order_book.hpp`) | `tests/test_order_book.cpp` - 12 |
 | Book inspection CLI (`book/order_book_cli.cpp`) | - |
-| Decoder inspection CLI (`itch_model_cli.cpp`) | - |
-| `apply()` latency instrumentation (`book/order_book_latency.cpp`) | - |
+| Decoder inspection CLI (`src/itch_model_cli.cpp`) | - |
+| Throughput and `apply()` latency instrumentation (`book/order_book_latency.cpp`) | - |
 | Test-stream generator (`book/generate_stream.py`) | seven error counters read zero across 50,000 messages |
 | Real-data filter (`book/filter_stream.py`) | seven error counters read zero across 6,845,476 real messages - see Real data |
 
@@ -39,23 +39,22 @@ Fixed capacities, by design: **8 symbols**, **8,192 price levels per side**, **2
 
 - **A book builder, not a matching engine.** It replays the feed; it never crosses orders or generates fills.
 - **No price-time priority within a level.** `PriceBook` collapses each level to `{price, aggregate_shares}`, so FIFO queue position is lost. Normal for a book builder, fatal for a matching engine.
-- **`E`/`C`/`X` reduce the order's share count before confirming the price-book decrement.** If the decrement then fails, `order_table_` and the ladder disagree. Counted, not repaired.
-- **`U`'s insert-failure path changes the book without firing a callback.** The original order's shares are already removed from the ladder by then.
+- **A price level's share total is `uint32_t` and wraps past ~4.29B shares.** Not reachable with realistic order sizes. A wrapped level makes later decrements fail; those are counted, and the order table is left unchanged.
 - **Stock tickers are discarded.** The book keys off `stock_locate`, so a ladder cannot be traced back to a company.
-- **Decoding is slow next to the book.** `decode_all()` takes 9-11 s for the 6.8M-message real file; `apply()` takes ~2 s for the same messages.
 - No Trade (`P`), cross/auction (`Q`) or halt/LULD/MWCB handling. Single-threaded.
 
 ## Build and test
 
 ```bash
-mamba env create -f environment.yml && conda activate itch-order-book
 cmake -B build && cmake --build build
-ctest --test-dir build              # 49 tests across 4 suites
+ctest --test-dir build              # 51 tests across 4 suites
 ```
 
 C++17, no external dependencies. Python 3 is used only by `book/generate_stream.py` and `book/filter_stream.py`, standard library only.
 
-**Note**: Do not configure with `-DCMAKE_BUILD_TYPE=Release`. Every optimized build type also defines `NDEBUG`, which compiles `assert()` to nothing, and all 322 test assertions are plain `assert()`, so you would get 49 tests passing while checking nothing. `CMakeLists.txt` sets `-O2 -Wall -Wextra` directly via `add_compile_options` to keep both the optimization and the assertions.
+The build defaults to Release (`-O3 -DNDEBUG`). The 331 test checks use `CHECK()` from `tests/check.hpp` rather than `assert()`, so they stay live under `NDEBUG`.
+
+CI (`.github/workflows/ci.yml`) runs two jobs on every push: a Release build with `ctest` plus a replay of the synthetic stream that fails if any error counter is non-zero, and a `RelWithDebInfo` build with `ctest` under AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ## Streams
 
@@ -98,7 +97,7 @@ Default symbols: AAPL, MSFT, NVDA, AMD, INTC, MU, QCOM, AVGO. Output: 6,845,476 
 | `C` Executed with price | 3,384 |
 | `R` / `S` | 8 / 6 |
 
-All seven error counters read zero after the full replay. Peaks: 105,072 live orders (40% of the order table's slots) and 4,227 price levels on one side (52% of a `PriceBook`). `apply()` over all 6.8M messages takes ~2 s and stays flat from the first block of 500,000 messages to the last; `order_book_cli` end to end takes ~22 s, mostly decoding and printing.
+All seven error counters read zero after the full replay. Peaks: 105,072 live orders (40% of the order table's slots) and 4,227 price levels on one side (52% of a `PriceBook`). Decode + apply over all 6.8M messages takes 1.7-2.3 s, and `apply()`'s time per block of 500,000 messages stays flat from first to last. `order_book_cli` takes ~5 s, mostly printing 29M lines, in 13 MB of memory.
 
 ## Latency
 
@@ -107,23 +106,32 @@ To measure latency run the following:
 ./build/order_book_latency book/large_stream.bin
 ```
 
-Times `OrderBook::apply()` and nothing else: `decode_all()` finishes before any timer starts, so these are per-book-update figures, not per-message end-to-end. `steady_clock` is read immediately before `apply()` and again inside the callback.
+Two passes over the file, each with a fresh book. The first streams `decode_each()` into `apply()` with no per-message timers and reports end-to-end throughput. The second times `apply()` alone: `steady_clock` is read immediately before `apply()` and again inside the callback, and the sample is stored after `apply()` returns, so storing it never lands inside a timed interval.
 
-Eight runs on the real file, 6,845,462 samples each (every message but the 14 `R`/`S`), and fifteen on the synthetic stream, 49,992 samples each, at `-O2`:
+Decoding used to build a `std::vector<DecodedMessage>` of the whole file first. At 600 bytes per message that was ~4.1 GB and 9.3 s for the real day, ~5x the book's own time. Streaming each message straight into `apply()` brought `order_book_cli`'s peak memory from 4.9 GB to 13 MB, with byte-identical output.
+
+End to end, decode + apply, Release build:
+
+| | real day (6,845,476 msgs) | synthetic (50,000 msgs) |
+| --- | --- | --- |
+| total | 1.66 - 2.27 s | 9 - 17 ms |
+| throughput | 3.0 - 4.1M msg/s | 2.9 - 5.8M msg/s |
+
+`apply()` alone, eight runs on the real file, 6,845,462 samples each (every message but the 14 `R`/`S`), and twelve on the synthetic stream, 49,992 samples each:
 
 |     | real day (8 symbols)  | synthetic (`large_stream.bin`) |
 | --- | ---                   | ---                            |
-| p50 | 206 - 271 ns          | 184 - 261 ns                   |
-| p90 | 478 - 543 ns          | 304 - 510 ns                   |
-| p99 | 0.9 - 1.6 us          | 510 - 912 ns                   |
-| min | 32 - 43 ns            | 32 - 54 ns                     |
-| max | 1.0 - 4.9 ms          | 28 - 152 us                    |
+| p50 | 119 - 184 ns          | 76 - 261 ns                    |
+| p90 | 369 - 466 ns          | 184 - 521 ns                   |
+| p99 | 749 - 922 ns          | 325 - 1422 ns                  |
+| min | 32 ns                 | 32 - 33 ns                     |
+| max | 1.3 - 10.9 ms         | 37 - 407 us                    |
 
-`min` is the measurement floor, not a result: an empty `now() -> now()` interval costs 43 ns at the median here (32 ns min), so timer overhead is ~20% of the p50 figure. Resolving operations this short properly would mean timing batches, not single calls. Treat the median as ~200-250 ns per book update. The real day's p90/p99 run higher than the synthetic stream's. It peaks at 4,227 levels per side against the synthetic 10, so a new level shifts far more of the sorted array, and at 105,072 live orders against 8,501.
+`min` is the measurement floor, not a result: an empty `now() -> now()` interval costs 43 ns at the median here (32 ns min), so timer overhead is ~25-35% of the real-day p50. Resolving operations this short properly would mean timing batches, not single calls. Treat the median as ~120-185 ns per book update. The synthetic runs spread widely because each is only 50,000 samples, ~10 ms of work. The real day's p90/p99 run higher than the synthetic stream's. It peaks at 4,227 levels per side against the synthetic 10, so a new level shifts far more of the sorted array, and at 105,072 live orders against 8,501.
 
-`max` looks like preemption rather than the book: in two 6.8M-sample real runs, 7 samples exceeded 500 us and 120-159 exceeded 100 us (0.002%). Not verified; the book's worst operation, shifting a full 8,192-level ladder (64 KiB), should take microseconds. Samples are stored in a vector reserved before the loop, so no reallocation lands inside a timed interval. Untuned development machine under WSL, not a pinned core.
+`max` looks like preemption rather than the book: in three 6.8M-sample real runs, 1-8 samples exceeded 500 us and 27-75 exceeded 100 us (at most 0.001%). Not verified; the book's worst operation, shifting a full 8,192-level ladder (64 KiB), should take microseconds. Untuned development machine under WSL, not a pinned core.
 
-Against an Adds-only stream of the same length (measured at the earlier 512-level / 65,536-order capacities, before the changes above):
+Against an Adds-only stream of the same length (an earlier measurement: `-O2`, 512-level / 65,536-order capacities, decode-all-first tool):
 
 ```
 mixed      p50 130-250 ns    p90 170-360 ns    p99 360-620 ns
