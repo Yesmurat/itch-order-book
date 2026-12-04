@@ -27,9 +27,13 @@ ITCH is order-by-order: after an Add, every later message (`E`/`C`/`X`/`D`/`U`) 
 - **`OrderTable`** - open-addressing hash with linear probing, `order_ref -> {symbol_index, is_buy, shares, price}`. The L3 state, so a message carrying only `order_ref=4471822, shares=50` can be resolved to a price level. Deletion is backward-shift: later entries in the probe chain move back into the gap, so no tombstones accumulate. Tombstones did, in an earlier version: a real day's ~3M deletes left 3 empty slots out of 262,144, and `apply()` slowed ~300x.
 - **`PriceBook`** - sorted bounded array of `{price, aggregate_shares}`, best first, one per side per symbol. The L2 view, derived from L3. Never tracks which order contributed which shares.
 
+The decoder is stateless: each `DecodedMessage` depends only on its own bytes. All state lives in `OrderBook`.
+
 `OrderBook::apply()` is the single entry point: resolve `stock_locate` to a dense symbol index, dispatch on type, update whichever structure the message affects, fire a `BookUpdate`. Messages the decoder flagged as unknown-type, length-mismatched or truncated are rejected before dispatch and counted, so corrupt input never reaches the book.
 
-The callback fires after **every** successful mutation, not only when the best price moves: an Add deep in the book still fires, reporting the unchanged top. It is a "something changed, here is the current top" notification, not a top-of-book *change* feed.
+`stock_locate` is an arbitrary per-session `uint16_t`, so it cannot index `books_` directly. `scan_locates()` assigns symbol indexes `0..7` first-come-first-served, the first time a locate appears in an `R`, `A` or `F`; `locates_[i]` and `books_[i]` are parallel arrays. A ninth distinct locate is rejected and counted as `locate_capacity_exceeded`. The mapping is session-specific: the same ticker can get a different index on another day.
+
+`BookUpdate` carries the symbol index, the side, that side's best price and shares (`best_price` is 0 when the side is empty), and the `seq_num` of the triggering message. It fires after **every** successful mutation, not only when the best price moves: an Add deep in the book still fires, reporting the unchanged top. It is a "something changed, here is the current top" notification, not a top-of-book *change* feed.
 
 `report_stats()` returns seven counters: `locate_capacity_exceeded`, `order_table_insert_failed`, `unknown_order_ref`, `invalid_reduction`, `invalid_price_decrement`, `price_level_capacity_exceeded`, `malformed_message`.
 
