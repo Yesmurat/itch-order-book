@@ -1,7 +1,0 @@
-name: itch-order-book
-channels:
-  - conda-forge
-dependencies:
-  - python=3.13
-  - cxx-compiler
-  - cmake

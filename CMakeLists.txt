@@ -16,30 +16,29 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # ------------------------------------------------------------------------------------
-# Targets in book/ find their sibling headers directly.
-# They need the root only for itch_decoder.hpp.
+# The decoder lives in src/, the book in book/.
 
 # Create "itch_model_cli" target and add path to its include files.
-add_executable(itch_model_cli itch_model_cli.cpp)
-target_include_directories(itch_model_cli PRIVATE ${CMAKE_SOURCE_DIR})
+add_executable(itch_model_cli src/itch_model_cli.cpp)
+target_include_directories(itch_model_cli PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 # Create "order_book_cli" target and add path to its include files.
 add_executable(order_book_cli book/order_book_cli.cpp)
-target_include_directories(order_book_cli PRIVATE ${CMAKE_SOURCE_DIR})
+target_include_directories(order_book_cli PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 # Create "order_book_latency" target and add path to its include files.
 add_executable(order_book_latency book/order_book_latency.cpp)
-target_include_directories(order_book_latency PRIVATE ${CMAKE_SOURCE_DIR})
+target_include_directories(order_book_latency PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 # ------------------------------------------------------------------------------------
-# Tests live in tests/, so they need book/ explicitly too.
+# Tests live in tests/, so they need src/ and book/ explicitly.
 
 # Turn on CTest support for the project.
 enable_testing()
 
 # Create a test_itch_decoder target, add path to its include files, and treat it as a test.
 add_executable(test_itch_decoder tests/test_itch_decoder.cpp)
-target_include_directories(test_itch_decoder PRIVATE ${CMAKE_SOURCE_DIR})
+target_include_directories(test_itch_decoder PRIVATE ${CMAKE_SOURCE_DIR}/src)
 add_test(NAME itch_decoder COMMAND test_itch_decoder)
 
 # Create a test_order_table target, add path to its include files, and treat it as a test.
@@ -56,5 +55,5 @@ add_test(NAME price_book COMMAND test_price_book)
 
 # Create a test_order_book target, add paths to its include files, and treat it as a test.
 add_executable(test_order_book tests/test_order_book.cpp)
-target_include_directories(test_order_book PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/book)
+target_include_directories(test_order_book PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/book)
 add_test(NAME order_book COMMAND test_order_book)
