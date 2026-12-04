@@ -42,6 +42,7 @@ int main(int argc, char* argv[]) {
     std::chrono::_V2::steady_clock::time_point start_time;
 
     std::vector<std::chrono::nanoseconds> nanosecond_durations;
+    nanosecond_durations.reserve(messages.size()); // at most one sample per message; no regrowth inside the timed window
 
     auto callback = [&](const book::BookUpdate&) {
 
